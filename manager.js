@@ -4,6 +4,7 @@ const SESSION_KEY = 'ideale18_session';
 let session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); // { role, token, expires }
 
 const callApi = createApi(CONFIG.apiUrl, () => session && session.token);
+const photos = createPhotos(callApi, 'ideale18-manager-photos');
 const sync = Sync.createSync({
     api: callApi,
     state: appState,
@@ -32,6 +33,7 @@ function startApp() {
 function showLogin(message = '') {
     session = null;
     localStorage.removeItem(SESSION_KEY);
+    photos.clear();
     isAdminAuthenticated = false;
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     byId('loginModal').classList.remove('hidden');
@@ -42,7 +44,7 @@ function showLogin(message = '') {
 
 async function submitLogin(e) {
     e.preventDefault();
-    const role = document.querySelector('[name="loginRole"]:checked').value;
+    const role = byId('loginAsManager').checked ? 'manager' : 'admin';
     const button = byId('loginSubmitBtn');
     button.disabled = true;
     byId('loginMessage').textContent = '';
@@ -115,6 +117,7 @@ function showSyncStatus(status, message = '') {
         : status === 'retry' && sync.hasPending() ? `${label} · 저장 대기` : label;
     const button = byId('syncStatusBtn');
     button.className = button.className.replace(/\b(bg|text|border)-(slate|sky|emerald|amber|rose|white)\S*/g, '').trim() + ' ' + colors;
+    if (status === 'saved') prefetchPhotos();
     if (status === 'login') showLogin('로그인 시간이 끝났습니다. 다시 로그인하면 이어서 저장합니다.');
 }
 
@@ -217,15 +220,11 @@ async function pastePhoto(inputId) {
     }
 }
 
-const photoCache = new Map();
-function photoUrl(ref) {
-    if (!ref.startsWith(Sync.PHOTO)) return Promise.resolve(ref);
-    if (!photoCache.has(ref)) {
-        const request = callApi('receipt', { id: ref.slice(Sync.PHOTO.length) }).then(({ mime, base64 }) => `data:${mime};base64,${base64}`);
-        request.catch(() => photoCache.delete(ref));
-        photoCache.set(ref, request);
-    }
-    return photoCache.get(ref);
+const photoUrl = ref => (ref.startsWith(Sync.PHOTO) ? photos.load(ref.slice(Sync.PHOTO.length)) : Promise.resolve(ref));
+
+function prefetchPhotos() {
+    const records = [...appState.transactions, ...appState.events, ...appState.meetings].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    photos.prefetch(records.flatMap(record => record.receiptImages || []).filter(ref => ref.startsWith(Sync.PHOTO)).map(ref => ref.slice(Sync.PHOTO.length)));
 }
 
 // <img src="photo:…">는 브라우저가 열 수 없어 오류가 난다. 그때 서버에서 받아 채운다.

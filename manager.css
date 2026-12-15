@@ -18,7 +18,7 @@ dialog::backdrop { background: rgb(15 23 42 / .6); }
 
     /* 메뉴는 엄지가 닿는 아래쪽에 고정 */
     header nav {
-        position: fixed; inset: auto 0 0 0; z-index: 40; display: grid !important; grid-template-columns: repeat(7, 1fr);
+        position: fixed; inset: auto 0 0 0; z-index: 40; display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr));
         margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important;
         background: #fff; border-top: 1px solid #cbd5e1 !important; box-shadow: 0 -4px 16px rgb(15 23 42 / .08);
     }
@@ -36,10 +36,26 @@ dialog::backdrop { background: rgb(15 23 42 / .6); }
     main, main section { min-height: 0; }
 
     /* 요약 카드는 두 개씩 */
-    main section > .grid.lg\:grid-cols-4 { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+    main section > .grid.lg\:grid-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
     main section > .grid.lg\:grid-cols-4 > div { padding: 12px !important; }
-    main section > .grid.lg\:grid-cols-4 :is(.text-xl, .text-2xl) { font-size: 17px !important; white-space: nowrap; }
+    main section > .grid.lg\:grid-cols-4 :is(.text-xl, .text-2xl, .text-3xl) { font-size: 17px !important; white-space: nowrap; }
     main section > .grid.lg\:grid-cols-4 > div > .rounded-2xl:last-child, main section > .grid.lg\:grid-cols-4 > div > .rounded-xl:last-child { display: none; }
+
+    /* 조회 칸은 옆 버튼에 눌리지 않게 한 줄을 다 쓴다 */
+    main .flex-wrap > .grid.flex-1 { flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main button { word-break: keep-all; }
+    main select, main input { max-width: 100%; min-width: 0; }
+    main div:has(> #unpaidScopeMode) { max-width: 100%; }
+    main .flex:has(> div > #unpaidStatTargetMembers) { flex-wrap: wrap; gap: 8px 16px; }
+    main div:has(> #ledgerStartDate) { flex-wrap: wrap; width: 100%; padding-block: 6px; }
+    #ledgerStartDate, #ledgerEndDate { flex: 1 1 130px; }
+
+    /* 결산 차트는 네 달씩 세 줄로. 휴대폰 글씨를 키워도 금액이 겹치지 않는다 */
+    #dashMonthlyChart { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; height: auto !important; padding: 8px !important; gap: 8px 4px !important; }
+    #dashMonthlyChart > div { height: 140px; }
+    #dashMonthlyChart span, #dashYearDisplay { white-space: nowrap; }
+    #view-dashboard > .grid > div > .text-3xl { font-size: 16px !important; letter-spacing: -.02em; white-space: normal; }
+    #dashMonthDetailTableBox td { padding-inline: 4px; overflow-wrap: anywhere; }
 
     /* 표 → 카드 */
     .card-table, .card-table tbody, .card-table tfoot { display: block; }

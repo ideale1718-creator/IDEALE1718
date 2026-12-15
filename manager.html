@@ -1609,6 +1609,11 @@
                                 </div>
                             </div>
                             <p class="text-[11px] text-slate-500 leading-snug">※ 예: <strong>2025-01</strong>부터 인상 시 이전 달은 기존 회비로 자동 계산됩니다.</p>
+                            <details id="memberFeeFromBox" class="rounded-xl border border-indigo-200 bg-white px-3 py-2">
+                                <summary class="text-xs font-bold text-indigo-900 cursor-pointer">회원별로 다르게 적용</summary>
+                                <p class="text-[11px] text-slate-500 leading-snug my-2">적은 회원은 그 달부터 본인의 월 회비를, 그 전 달은 위의 '적용 전 월 회비'를 냅니다. 비워 두면 위의 공통 시점을 따릅니다.</p>
+                                <div id="memberFeeFromList" class="space-y-1.5"></div>
+                            </details>
                         </div>
 
                         <div class="bg-cyan-50/50 border border-cyan-200 rounded-xl p-3 space-y-2.5">
@@ -1712,10 +1717,7 @@
     <div id="loginModal" class="no-print fixed inset-0 bg-slate-100 z-[90] flex items-center justify-center p-4">
         <form onsubmit="submitLogin(event)" class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-slate-200">
             <h2 class="font-extrabold text-lg text-slate-900">이데알레18기 회비 관리</h2>
-            <div class="grid grid-cols-2 gap-2 text-sm font-bold text-slate-700">
-                <label class="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2.5 cursor-pointer"><input type="radio" name="loginRole" value="manager" checked> 회장</label>
-                <label class="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2.5 cursor-pointer"><input type="radio" name="loginRole" value="admin"> 시스템 admin</label>
-            </div>
+            <label class="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2.5 cursor-pointer text-sm font-bold text-slate-700"><input type="checkbox" id="loginAsManager" checked> 회장</label>
             <div>
                 <label for="loginCode" class="block text-sm font-bold text-slate-700 mb-1">비밀번호</label>
                 <input type="password" id="loginCode" required autocomplete="current-password" class="w-full rounded-xl border-2 border-indigo-300 px-3.5 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -3830,6 +3832,12 @@
             if (fsEl) fsEl.value = String(getFiscalStartMonth());
             document.getElementById('setFeeEffectiveFrom').value = s.feeEffectiveFrom || '';
             setCommaVal('setPrevMonthlyFee', s.prevMonthlyFee ?? 20000);
+            const feeMembers = appState.members.filter(m => m.memberStatus !== 'WITHDRAWN' && getMemberFeeStatus(m) === 'NORMAL' || m.feeFrom);
+            document.getElementById('memberFeeFromBox').open = feeMembers.some(m => m.feeFrom);
+            document.getElementById('memberFeeFromList').innerHTML = feeMembers.map(m => `<label class="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                <span>${escapeHtml(m.name)} <span class="font-semibold text-slate-500">${formatKRW(m.monthlyFee)}</span></span>
+                <input type="month" data-fee-from="${escapeHtml(m.id)}" value="${escapeHtml(m.feeFrom || '')}" class="w-40 rounded-xl border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </label>`).join('');
 
             const yearSel = document.getElementById('setCarryOverYear');
             if (yearSel) {
@@ -3893,7 +3901,15 @@
 
         function saveClubSettings(e) {
             e.preventDefault();
+            const feeFromChanges = [...document.querySelectorAll('[data-fee-from]')]
+                .map(input => [getMemberById(input.dataset.feeFrom), input.value])
+                .filter(([m, value]) => m && (m.feeFrom || '') !== value);
+            if (feeFromChanges.length && sync.isOutdated()) {
+                showToast('회원별 적용 시점을 저장하려면 구글 서버 코드(Code.gs)를 먼저 새 버전으로 배포해 주세요.', 'error');
+                return;
+            }
             pushUndoSnapshot('설정 변경');
+            feeFromChanges.forEach(([m, value]) => { m.feeFrom = value; });
             const newFee = Math.max(0, parseNum(document.getElementById('setDefaultMonthlyFee').value) || 0);
             const feeEffectiveFrom = (document.getElementById('setFeeEffectiveFrom')?.value || '').trim();
             const prevMonthlyFee = Math.max(0, parseNum(document.getElementById('setPrevMonthlyFee')?.value) || 0);

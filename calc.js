@@ -52,11 +52,12 @@ function getMonthlyFee(member, targetYm) {
     if (!member || getMemberFeeStatus(member, targetYm) !== 'NORMAL') return 0;
     const defaultFee = Number(appState.settings.defaultMonthlyFee) || 30000;
     const memberFee = Number(member.monthlyFee) || defaultFee;
-    const effectiveFrom = (appState.settings.feeEffectiveFrom || '').trim();
+    const ownFrom = member.feeFrom || ''; // 회원별 적용 시작 월. 없으면 공통 시점을 따른다
+    const effectiveFrom = ownFrom || (appState.settings.feeEffectiveFrom || '').trim();
     if (effectiveFrom && targetYm && targetYm < effectiveFrom) {
         const prevFee = Number(appState.settings.prevMonthlyFee);
         const basePrev = Number.isNaN(prevFee) ? memberFee : prevFee;
-        if (memberFee === defaultFee) return basePrev;
+        if (ownFrom || memberFee === defaultFee) return basePrev;
     }
     return memberFee;
 }

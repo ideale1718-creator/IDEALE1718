@@ -9,6 +9,7 @@ let session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); // { toke
 let appState = emptyState();
 let rev = null; // 아직 받은 자료가 없으면 null
 const callApi = createApi(CONFIG.apiUrl, () => session && session.token);
+const photos = createPhotos(callApi, 'ideale18-member-photos');
 
 const view = {
     tab: 'status', search: '', memberId: '', showAmount: false,
@@ -102,6 +103,7 @@ async function refresh() {
             if (rev === null) view.fiscalYear = getCurrentFiscalYear();
             rev = data.rev;
             render();
+            photos.prefetch([...next.transactions, ...next.events, ...next.meetings].sort(byDateDesc).flatMap(row => row.receiptIds));
         }
         updatedAt = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
         showUpdated(`마지막 업데이트 ${updatedAt}`);
@@ -386,33 +388,26 @@ function closeLayer() {
     }
 }
 
-const photos = new Map(); // id → data URL
-let photoRequest = 0;
-async function openPhotos(ids, title) {
-    const request = ++photoRequest;
-    const body = byId('photoBody');
+// 사진마다 받는 대로 보여 준다
+function openPhotos(ids, title) {
     byId('photoTitle').textContent = title || '사진';
-    body.textContent = '사진을 불러오는 중입니다.';
-    openLayer();
-    byId('photoDialog').showModal();
-    try {
-        for (const id of ids) {
-            if (photos.has(id)) continue;
-            const { mime, base64 } = await callApi('receipt', { id });
-            photos.set(id, `data:${mime};base64,${base64}`);
-        }
-        if (request !== photoRequest) return;
-        body.replaceChildren(...ids.map(id => {
+    byId('photoBody').replaceChildren(...ids.map(id => {
+        const box = document.createElement('div');
+        box.textContent = '사진을 불러오는 중입니다.';
+        photos.load(id).then(url => {
             const img = new Image();
             img.alt = title;
             img.onerror = () => img.replaceWith('이 기기에서 열 수 없는 사진입니다. 브라우저를 최신으로 업데이트해 주세요.');
-            img.src = photos.get(id);
-            return img;
-        }));
-    } catch (err) {
-        if (err.code === 'UNAUTHORIZED') showLogin('다시 로그인해 주세요.');
-        else if (request === photoRequest) body.textContent = err.message;
-    }
+            img.src = url;
+            box.replaceChildren(img);
+        }, err => {
+            if (err.code === 'UNAUTHORIZED') showLogin('다시 로그인해 주세요.');
+            else box.textContent = err.message;
+        });
+        return box;
+    }));
+    openLayer();
+    byId('photoDialog').showModal();
 }
 
 async function copyText(text, done) {

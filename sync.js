@@ -6,7 +6,8 @@
     members: {
       name: 'str', role: 'str', phone: 'str', address: 'str', joinMonth: 'str', monthlyFee: 'int',
       feeStatus: ['NORMAL', 'DEFERRED', 'GRADUATED', 'HONORARY'], graduatedYear: 'int?',
-      memberStatus: ['ACTIVE', 'PAUSED', 'WITHDRAWN'], statusMonth: 'str', aliases: 'str', note: 'str', sortOrder: 'int'
+      memberStatus: ['ACTIVE', 'PAUSED', 'WITHDRAWN'], statusMonth: 'str', aliases: 'str', note: 'str', sortOrder: 'int',
+      feeFrom: 'str'
     },
     payments: {
       memberId: 'str', targetMonth: 'str', payDate: 'str', amount: 'int', isDeferred: 'bool',
@@ -173,6 +174,7 @@
     let base = new Map();
     let rev = 0;
     let stopped = false;
+    let outdated = false; // 서버 코드가 옛 버전이라 저장하지 못하는 칸이 있다
     let chain = Promise.resolve();
     let timer = null;
     const uploaded = new Map(); // 되돌리기로 돌아온 사진을 다시 올리지 않기 위한 기록
@@ -200,6 +202,7 @@
 
     async function pull() {
       const snapshot = await api('fullSnapshot');
+      outdated = Object.keys(TABLES).some(table => snapshot[table].some(row => Object.keys(TABLES[table]).some(name => !(name in row))));
       const result = rebase(state, base, snapshot, defaults);
       base = result.base;
       rev = snapshot.rev;
@@ -264,6 +267,7 @@
 
     return {
       save,
+      isOutdated: () => outdated,
       hasPending: () => diff(state, base, defaults).length > 0,
       // 로그인 직후: 이 기기에 남은 변경을 되살리고 서버와 맞춘다.
       start: () => queue(async () => {
