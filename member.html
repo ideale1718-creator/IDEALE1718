@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>이데알레18기 회비 안내</title>
+    <link rel="stylesheet" href="member.css">
+</head>
+<body>
+    <div id="login" class="login" hidden>
+        <form id="loginForm" class="login-box">
+            <h1>이데알레18기</h1>
+            <p>회원 전용 화면입니다.<br>회장님께 안내받은 회원 코드를 입력해 주세요.</p>
+            <label for="loginCode">회원 코드</label>
+            <input type="password" id="loginCode" autocomplete="current-password" required>
+            <p id="loginMessage" class="login-message" role="alert"></p>
+            <button type="submit" id="loginButton" class="primary">열기</button>
+        </form>
+    </div>
+
+    <div id="app" class="wrap" hidden>
+        <header>
+            <div class="title-row">
+                <div>
+                    <h1 id="clubName"></h1>
+                    <p id="officer" class="sub"></p>
+                </div>
+                <div class="title-actions">
+                    <button type="button" class="small" data-action="font" id="fontButton">글자 크게</button>
+                    <button type="button" class="small" data-action="logout">로그아웃</button>
+                </div>
+            </div>
+
+            <div class="refresh-bar">
+                <span id="updated" role="status"></span>
+                <label>자동 <select id="pollSelect" aria-label="자동 새로고침 간격"></select></label>
+                <button type="button" class="small" data-action="refresh" id="refreshButton">지금 새로고침</button>
+            </div>
+
+            <div class="top-cards">
+                <section class="summary">
+                    <div class="summary-head"><span>현재 잔액</span><span id="summaryYear" class="badge"></span></div>
+                    <div id="balance" class="summary-balance"></div>
+                    <div class="summary-split">
+                        <button type="button" data-action="ledger" data-value="INCOME"><span>총입금액</span><strong id="income"></strong></button>
+                        <button type="button" data-action="ledger" data-value="EXPENSE"><span>총지출액</span><strong id="expense"></strong></button>
+                    </div>
+                </section>
+                <section class="account">
+                    <div>
+                        <div id="account" class="account-number"></div>
+                        <div id="accountHolder" class="sub"></div>
+                    </div>
+                    <button type="button" class="small" data-action="copyAccount" id="copyAccount">계좌 복사</button>
+                </section>
+            </div>
+        </header>
+
+        <form id="searchForm" class="search" role="search">
+            <input type="search" id="search" enterkeyhint="search" aria-label="검색">
+        </form>
+
+        <nav class="tabs" aria-label="메뉴">
+            <button type="button" data-action="tab" data-value="status">회비 내역</button>
+            <button type="button" data-action="tab" data-value="ledger">결산장부</button>
+            <button type="button" data-action="tab" data-value="meetings">모임·경조</button>
+        </nav>
+
+        <main id="main"></main>
+
+        <footer>조회만 할 수 있는 화면입니다. 고칠 내용은 회장님께 말씀해 주세요.</footer>
+    </div>
+
+    <dialog id="photoDialog" aria-labelledby="photoTitle">
+        <div class="dialog-head"><strong id="photoTitle"></strong><button type="button" class="small" data-action="back">닫기</button></div>
+        <div id="photoBody" class="photo-body"></div>
+    </dialog>
+
+    <dialog id="addressDialog" aria-labelledby="addressTitle">
+        <div class="dialog-head"><strong id="addressTitle">주소 변경 요청</strong><button type="button" class="small" data-action="back">닫기</button></div>
+        <div class="address-body">
+            <p id="addressMember" class="sub"></p>
+            <label for="newAddress">새 주소</label>
+            <input type="text" id="newAddress">
+            <label for="newPhone">연락처 (바뀐 때만 수정)</label>
+            <input type="tel" id="newPhone">
+            <button type="button" class="primary" data-action="sendAddress">회장님께 문자 보내기</button>
+            <button type="button" data-action="copyAddress">문구 복사 (카톡에 붙여넣기)</button>
+            <p class="sub">이 화면에서는 저장되지 않습니다. 회장님이 장부에 반영하면 바뀝니다.</p>
+        </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script src="config.js"></script>
+    <script src="api.js"></script>
+    <script src="calc.js"></script>
+    <script src="member.js"></script>
+</body>
+</html>

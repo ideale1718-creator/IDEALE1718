@@ -1,0 +1,94 @@
+/* 좁은 화면 전용. Tailwind가 나중에 스타일을 넣으므로 !important로 이긴다. */
+.tab-short, .sheet-close { display: none; }
+#quickAddBtn { display: none; }
+dialog::backdrop { background: rgb(15 23 42 / .6); }
+
+@media screen and (max-width: 767px) {
+    body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; min-height: 44px; }
+    button, main label:has(input[type="file"]) { min-height: 40px; }
+    [id$="ReceiptGallery"] > div { width: 72px; height: 72px; }
+    [id$="ReceiptGallery"] button { min-height: 0; width: 28px; height: 28px; }
+
+    /* 상단 도구는 한 줄로 밀어서 본다 */
+    header { backdrop-filter: none !important; }
+    header .flex-wrap:has(#syncStatusBtn) { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+    header .flex-wrap:has(#syncStatusBtn) > * { flex-shrink: 0; min-height: 40px; }
+    #syncStatusBtn { order: -1; }
+
+    /* 메뉴는 엄지가 닿는 아래쪽에 고정 */
+    header nav {
+        position: fixed; inset: auto 0 0 0; z-index: 40; display: grid !important; grid-template-columns: repeat(7, 1fr);
+        margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important;
+        background: #fff; border-top: 1px solid #cbd5e1 !important; box-shadow: 0 -4px 16px rgb(15 23 42 / .08);
+    }
+    header nav .tab-btn {
+        position: relative; flex-direction: column; justify-content: center; gap: 3px !important;
+        min-height: 52px; margin: 0 !important; padding: 4px 0 !important; font-size: 12px !important;
+    }
+    header nav .tab-btn i { font-size: 17px; }
+    .tab-long { display: none; }
+    .tab-short { display: inline; }
+    header nav span[id$="BadgeCount"] { position: absolute; top: 0; right: 4px; padding: 0 5px !important; font-size: 10px !important; }
+
+    /* 화면 전체가 한 번에 스크롤되게 한다 */
+    main [class*="overflow-auto"], main section { max-height: none !important; overflow: visible !important; }
+    main, main section { min-height: 0; }
+
+    /* 요약 카드는 두 개씩 */
+    main section > .grid.lg\:grid-cols-4 { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+    main section > .grid.lg\:grid-cols-4 > div { padding: 12px !important; }
+    main section > .grid.lg\:grid-cols-4 :is(.text-xl, .text-2xl) { font-size: 17px !important; white-space: nowrap; }
+    main section > .grid.lg\:grid-cols-4 > div > .rounded-2xl:last-child, main section > .grid.lg\:grid-cols-4 > div > .rounded-xl:last-child { display: none; }
+
+    /* 표 → 카드 */
+    .card-table, .card-table tbody, .card-table tfoot { display: block; }
+    .card-table thead { display: none; }
+    .card-table tbody { padding: 10px; background: #f1f5f9; }
+    .card-table tbody tr { display: block; margin-bottom: 10px; padding: 10px 14px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; }
+    .card-table:not(:has(#annualMatrixBody)) td {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 5px 0 !important; text-align: right !important; font-size: 14px !important; box-shadow: none !important;
+    }
+    .card-table td::before { content: attr(data-label); flex-shrink: 0; color: #64748b; font: 600 12px/1.4 inherit; font-size: 12px; text-align: left; }
+    .card-table td[data-label=""]::before, .card-table td[data-label="No"] { display: none !important; }
+    .card-table td .inline-flex > button { min-height: 40px; padding: 0 14px !important; font-size: 14px !important; }
+    .card-table td button { white-space: nowrap; }
+    .card-table:not(:has(#annualMatrixBody)) td[data-empty] { display: none; }
+    /* 장부의 월 묶음 줄 */
+    #ledgerTableBody tr[onclick^="toggleLedgerMonthGroup"] { background: #e0e7ff; }
+
+    /* 연간 현황: 회원마다 12개월을 4칸씩 */
+    #annualMatrixBody tr, #annualMatrixFoot tr { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    #annualMatrixFoot tr { padding: 14px 24px; }
+    #annualMatrixCard td { position: static !important; display: block; border: 0 !important; border-radius: 8px; padding: 5px 2px !important; text-align: center !important; box-shadow: none !important; }
+    #annualMatrixBody td:not(.sticky-col) { background: #f8fafc; }
+    #annualMatrixBody td::before { display: block; text-align: center; margin-bottom: 2px; }
+    #annualMatrixCard td.sticky-col-no, #annualMatrixFoot td:empty { display: none; }
+    #annualMatrixCard td.sticky-col-name { grid-column: 1 / -1; text-align: left !important; font-size: 15px; }
+    #annualMatrixCard td.sticky-col-name::before { display: none; }
+    #annualMatrixCard td:nth-child(15), #annualMatrixCard td:nth-child(16) { grid-column: span 2; }
+    #annualMatrixCard td:nth-child(17) { grid-column: 1 / -1; }
+    #annualMatrixBody .sticky-col-name button.w-3 { min-height: 0; width: 26px; height: 26px; }
+    #annualMatrixBody td[colspan] { grid-column: 1 / -1; }
+
+    /* 입력 창과 팝업은 아래에서 올라온다 */
+    .entry-sheet { display: none !important; }
+    .entry-sheet.open {
+        display: block !important; position: fixed !important; inset: auto 0 0 0; z-index: 46; max-height: 90dvh; overflow-y: auto;
+        border-radius: 20px 20px 0 0 !important; padding-bottom: calc(20px + env(safe-area-inset-bottom)) !important;
+    }
+    .entry-sheet button[type="submit"] { min-height: 52px; font-size: 16px !important; }
+    #bankMatchPreviewList select, #bankMatchPreviewList input[aria-label="내용"] { flex: 1 1 130px; min-width: 0; }
+    .sheet-close { display: block; float: right; width: 44px; height: 44px; margin: -8px -8px 0 0; font-size: 28px; line-height: 1; color: #64748b; }
+    body.sheet-open { overflow: hidden; }
+    body.sheet-open::after { content: ''; position: fixed; inset: 0; z-index: 45; background: rgb(15 23 42 / .5); }
+    .fixed.inset-0.justify-center:not(#loginModal, #photoBusy) { align-items: flex-end !important; padding: 0 !important; }
+    .fixed.inset-0.justify-center:not(#loginModal, #photoBusy) > div { max-width: none !important; max-height: 92dvh; overflow-y: auto; border-radius: 20px 20px 0 0 !important; padding-bottom: env(safe-area-inset-bottom); }
+
+    #quickAddBtn:not(.hidden) {
+        display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 41;
+        width: 58px; height: 58px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 22px; box-shadow: 0 6px 18px rgb(79 70 229 / .45);
+    }
+    #toastContainer { bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
+}
