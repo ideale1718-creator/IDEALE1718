@@ -343,20 +343,22 @@ function feeByMonth(f, payments) {
 function meetingsTab() {
     const range = getFiscalYearDateRange(view.fiscalYear);
     const inYear = row => row.date >= range.startDate && row.date <= range.endDate;
-    const linked = new Set(appState.meetings.map(m => m.linkedTxId));
+    const linked = new Set(appState.meetings.flatMap(meetingTxIds));
     // 모임으로 등록하지 않고 장부에만 적은 식사비도 함께 보인다
     const ledgerOnly = appState.transactions.filter(t => t.type === 'EXPENSE' && !linked.has(t.id) && (t.category === '식비/모임비' || t.description.includes('정기모임')))
         .map(t => ({ date: t.date, place: ledgerText(t), amount: t.amount, receiptIds: t.receiptIds, attendeeNames: [], totalPeople: 0, memo: '' }));
-    const meetings = [...appState.meetings, ...ledgerOnly].filter(m => inYear(m) && matches(m.date, m.place, m.attendeeNames.join(' '), m.memo)).sort(byDateDesc);
+    const meetings = [...appState.meetings, ...ledgerOnly].filter(m => inYear(m) && matches(m.date, m.place, m.attendeeNames.join(' '), m.memo, m.minutes)).sort(byDateDesc);
     const events = appState.events.map(e => ({ ...e, who: getMemberById(e.memberId)?.name || e.memberName || '기타' }))
         .filter(e => inYear(e) && matches(e.date, e.category, e.who, e.note)).sort(byDateDesc);
     return `${period('fiscalYear', '조회할 해', yearOptions(' 모임·경조'), view.fiscalYear)}
         <h2>정기모임 ${meetings.length}건${meetings.length ? ` · 식사비 ${won(sum(meetings, m => m.amount))}` : ''}</h2>
         ${meetings.length ? `<div class="list">${meetings.map(m => {
             const people = m.totalPeople || m.attendeeNames.length;
+            const spent = usesLedgerTx(m) ? appState.transactions.filter(t => meetingTxIds(m).includes(t.id)) : [];
             return `<article class="card"><div class="head"><b>${esc(m.place)}</b><span class="pill ${people ? 'PAID' : ''}">${people ? `참석 ${people}명` : '장부 지출'}</span></div>
-                <div class="sub">${esc(m.date)}${m.amount ? ` · 식사비 ${won(m.amount)}` : ''}</div>
-                ${m.attendeeNames.length ? `<div>참석: ${esc(m.attendeeNames.join(', '))}</div>` : ''}${m.memo ? `<div>메모: ${esc(m.memo)}</div>` : ''}${photoButton(m.receiptIds, m.place)}</article>`;
+                <div class="sub">${esc(m.date)}${m.amount ? ` · ${spent.length ? '지출' : '식사비'} ${won(m.amount)}` : ''}</div>
+                ${spent.length > 1 ? `<div class="rows">${spent.map(t => `<div class="row"><span>${esc(ledgerText(t))}</span><span class="money">${won(t.amount)}</span></div>`).join('')}</div>` : ''}
+                ${m.attendeeNames.length ? `<div>참석: ${esc(m.attendeeNames.join(', '))}</div>` : ''}${m.memo ? `<div>메모: ${esc(m.memo)}</div>` : ''}${m.minutes ? `<details data-key="minutes-${esc(m.id)}"><summary>회의록</summary><div class="minutes">${esc(m.minutes)}</div></details>` : ''}${photoButton(m.receiptIds, m.place)}</article>`;
         }).join('')}</div>` : empty('해당하는 모임이 없습니다.')}
         <h2>경조사·특별회비 ${events.length}건</h2>
         ${events.length ? `<div class="list">${events.map(e => {

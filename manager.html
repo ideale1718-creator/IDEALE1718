@@ -2798,6 +2798,13 @@
                     </div>
                 </div>
 
+                <!-- 장부에 이미 있는 지출을 골라 이 모임에 연결 -->
+                <details id="attLedgerBox" class="bg-rose-50/60 border border-rose-200 rounded-xl p-2.5">
+                    <summary class="text-xs font-bold text-rose-800 cursor-pointer">지출내역에서 가져오기 (여러 건 선택 가능) <span id="attLedgerSummary"></span></summary>
+                    <input type="search" id="attLedgerSearch" oninput="renderAttLedger()" onkeydown="if (event.key === 'Enter') event.preventDefault()" aria-label="지출내역 검색" placeholder="날짜·내용·분류·금액 검색 (예: 12-13, 숙박)" class="w-full mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+                    <div id="attLedgerList" class="mt-1.5 max-h-44 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white text-xs"></div>
+                </details>
+
                 <!-- 영수증·모임 사진 첨부 (최대 10장) -->
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
                     <input type="hidden" id="attReceiptDataUrl" value="">
@@ -2835,6 +2842,11 @@
                         </div>
                     </div>
                     <div id="attMemberGrid" class="grid grid-cols-3 gap-1.5 max-h-44 overflow-y-auto bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs"></div>
+                </div>
+
+                <div>
+                    <label for="attMinutes" class="block text-xs font-bold text-slate-700 mb-1">모임 회의록 <span class="font-normal text-slate-500">(회원 화면의 모임·경조에도 보입니다)</span></label>
+                    <textarea id="attMinutes" rows="6" maxlength="5000" placeholder="예:&#10;1. 안건: 송년회 일정&#10;2. 결정: 12월 20일 저녁 7시&#10;3. 다음 모임: 1월 둘째 주" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
                 </div>
 
                 <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
@@ -6779,7 +6791,7 @@
 
             const meetingByTxId = new Map();
             (appState.meetings || []).forEach(mt => {
-                if (mt.linkedTxId) meetingByTxId.set(mt.linkedTxId, mt);
+                meetingTxIds(mt).forEach(id => meetingByTxId.set(id, mt));
             });
             const txEntries = appState.transactions
                 .filter(t => (t.date || '') >= period.startDate && (t.date || '') <= period.endDate)
@@ -6808,7 +6820,7 @@
                                 if (names.length > 0) attendeeLine = names.join(', ');
                             }
                         }
-                    }
+                    } else if (meetingByTxId.has(t.id)) attendeeLine = (meetingByTxId.get(t.id).attendeeNames || []).join(', ');
                     return {
                         id: t.id,
                         source: 'TRANSACTION',
@@ -6923,6 +6935,7 @@
             openConfirmModal('선택 항목 삭제', message, () => {
                 pushUndoSnapshot('장부 선택 삭제');
                 Object.assign(appState, next);
+                refreshMeetingLinks();
                 ledgerSelected.clear();
                 document.getElementById('ledgerRelatedCheck').checked = false;
                 saveStateToStorage();
@@ -7132,7 +7145,7 @@
 
             const meetings = Array.isArray(appState.meetings) ? appState.meetings : [];
             const linkedMeeting = meetings.find(m => m.linkedTxId === txId)
-                || ((tx.description || '').startsWith('[정기모임')
+                || ((tx.description || '').startsWith('[정기모임') && !meetings.some(m => meetingTxIds(m).includes(txId)) // 가져온 지출은 장부에서 고친다
                     ? meetings.find(m => m.date === tx.date && Number(m.amount || 0) === Number(tx.amount || 0))
                     : null);
             if (linkedMeeting) {
@@ -7168,6 +7181,7 @@
             tx.amount = Math.max(1, parseNum(document.getElementById('editTxAmount').value) || 0);
             tx.description = document.getElementById('editTxDescription').value.trim();
             Object.assign(tx, photoFields(receiptPhotos.editTx));
+            refreshMeetingLinks();
 
             saveStateToStorage();
             closeEditTransactionModal();
@@ -7191,6 +7205,7 @@
                     appState.meetings = appState.meetings.filter(m => m.linkedTxId !== txId);
                     renderMeetingAttendanceHistory();
                 }
+                refreshMeetingLinks();
                 saveStateToStorage();
                 refreshAllViews();
                 showToast(
@@ -9805,6 +9820,85 @@
             document.getElementById('receiptPreviewModal').classList.add('hidden');
         }
 
+        // 장부에서 가져온 지출이 바뀌거나 지워지면 모임의 연결과 금액도 맞춘다
+        function refreshMeetingLinks() {
+            appState.meetings.filter(usesLedgerTx).forEach(mt => {
+                const list = appState.transactions.filter(t => t.type === 'EXPENSE' && meetingTxIds(mt).includes(t.id));
+                mt.linkedTxId = list.length ? LEDGER_LINK + list.map(t => t.id).join(',') : '';
+                mt.amount = list.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+            });
+        }
+
+        const attLedgerIds = new Set(); // 모임 창에서 고른 장부 지출
+        let attTypedAmount = '0'; // 지출을 고르기 전에 적혀 있던 금액
+
+        // 다른 모임이나 경조사에 이미 연결된 지출과, 이 모임이 자동 등록한 지출은 빼고 보인다
+        function getAttLedgerCandidates() {
+            const editId = document.getElementById('attEditMeetId').value;
+            const used = new Set([
+                ...appState.meetings.filter(m => m.id !== editId || !usesLedgerTx(m)).flatMap(meetingTxIds),
+                ...appState.events.map(ev => ev.linkedTxId)
+            ]);
+            return appState.transactions.filter(t => t.type === 'EXPENSE' && !used.has(t.id)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        }
+
+        const getAttLedgerPicked = () => getAttLedgerCandidates().filter(t => attLedgerIds.has(t.id));
+
+        function renderAttLedger() {
+            const words = document.getElementById('attLedgerSearch').value.trim().toLowerCase().split(/\s+/);
+            const list = getAttLedgerCandidates();
+            const shown = list.filter(t => attLedgerIds.has(t.id) || words.every(word => `${t.date} ${t.category} ${t.description} ${t.amount} ${formatKRW(t.amount)}`.toLowerCase().includes(word)));
+            document.getElementById('attLedgerList').innerHTML = shown.map(t => `
+                <label class="flex items-center gap-2 px-2.5 py-1.5 cursor-pointer hover:bg-rose-50">
+                    <input type="checkbox" ${attLedgerIds.has(t.id) ? 'checked' : ''} onchange="toggleAttLedger('${escapeHtml(t.id)}', this.checked)" class="rounded text-rose-600 shrink-0">
+                    <span class="font-mono text-slate-500 shrink-0">${escapeHtml(t.date)}</span>
+                    <span class="flex-1 min-w-0 break-words text-slate-800">${escapeHtml(t.description || t.category)}${photosOf(t).length ? ' <i class="fa-solid fa-paperclip text-amber-600" title="사진 있음"></i>' : ''}</span>
+                    <span class="font-bold text-rose-600 shrink-0">${formatKRW(t.amount)}</span>
+                </label>`).join('') || `<div class="py-3 text-center text-slate-400">${list.length ? '찾는 지출이 없습니다.' : '가져올 지출이 없습니다.'}</div>`;
+            const picked = getAttLedgerPicked();
+            document.getElementById('attLedgerSummary').textContent = picked.length ? `· ${picked.length}건 ${formatKRW(picked.reduce((sum, t) => sum + (Number(t.amount) || 0), 0))} 선택` : '';
+        }
+
+        function toggleAttLedger(id, checked) {
+            const tx = appState.transactions.find(t => t.id === id);
+            if (!tx) return;
+            const amountEl = document.getElementById('attAmount');
+            if (checked && !attLedgerIds.size) {
+                attTypedAmount = amountEl.value;
+                // 새 모임은 처음 고른 지출로 빈칸을 채운다
+                if (!document.getElementById('attEditMeetId').value) {
+                    const [placeEl, dateEl] = ['attPlace', 'attDate'].map(key => document.getElementById(key));
+                    if (!placeEl.value.trim()) placeEl.value = tx.description || '';
+                    if (dateEl.value === CURRENT_YYYY_MM_DD) dateEl.value = tx.date;
+                }
+            }
+            if (checked) attLedgerIds.add(id);
+            else attLedgerIds.delete(id);
+
+            const photos = photosOf(tx).filter(ref => !/^photo:bank-|;kind=bank;/.test(ref)); // 통장 사진은 모임 사진이 아니다
+            if (checked) {
+                const added = photos.filter(ref => !attReceiptImages.includes(ref));
+                const room = MAX_PHOTOS - attReceiptImages.length;
+                if (added.length > room) showToast(`사진은 최대 ${MAX_PHOTOS}장까지라 일부는 가져오지 않았습니다.`, 'info');
+                attReceiptImages.push(...added.slice(0, room));
+            } else attReceiptImages = attReceiptImages.filter(ref => !photos.includes(ref));
+            renderAttReceiptGallery();
+            applyAttLedger();
+        }
+
+        // 고른 지출이 있으면 금액은 그 합계로 정하고 새 지출을 만들지 않는다
+        function applyAttLedger() {
+            const picked = getAttLedgerPicked();
+            const amountEl = document.getElementById('attAmount');
+            if (picked.length) setCommaVal('attAmount', String(picked.reduce((sum, t) => sum + (Number(t.amount) || 0), 0)));
+            else if (amountEl.readOnly) amountEl.value = attTypedAmount;
+            amountEl.readOnly = picked.length > 0;
+            amountEl.classList.toggle('bg-slate-100', picked.length > 0);
+            document.getElementById('attAutoExpenseCheck').disabled = picked.length > 0;
+            renderAttLedger();
+            recalcMeetingAttendance();
+        }
+
         // 정기모임 인원 체크기 & 식사비 자동 지출 등록
         function openMeetingAttendanceModal(editMeetId = '') {
             const mt = editMeetId ? (appState.meetings || []).find(m => m.id === editMeetId) : null;
@@ -9814,6 +9908,15 @@
             if (titleEl) titleEl.textContent = mt ? '정기모임 인원 체크 & 식사비 수정' : '정기모임 인원 체크 & 식사비 지출 등록';
             const btnEl = document.getElementById('attSubmitBtnText');
             if (btnEl) btnEl.textContent = mt ? '모임 & 지출 내역 수정 저장' : '모임 등록 & 식사비 지출 반영';
+
+            const minutesEl = document.getElementById('attMinutes');
+            minutesEl.value = minutesEl.defaultValue = mt?.minutes || '';
+            attLedgerIds.clear();
+            if (mt && usesLedgerTx(mt)) meetingTxIds(mt).forEach(id => attLedgerIds.add(id));
+            attTypedAmount = '0';
+            document.getElementById('attAmount').readOnly = false;
+            document.getElementById('attLedgerSearch').value = '';
+            document.getElementById('attLedgerBox').open = attLedgerIds.size > 0;
 
             if (mt) {
                 const linkedTx = mt.linkedTxId ? (appState.transactions || []).find(t => t.id === mt.linkedTxId) : null;
@@ -9856,12 +9959,15 @@
             `;
             }).join('');
 
-            recalcMeetingAttendance();
+            applyAttLedger();
             renderMeetingAttendanceHistory();
             document.getElementById('meetingAttendanceModal').classList.remove('hidden');
         }
 
-        function closeMeetingAttendanceModal() {
+        function closeMeetingAttendanceModal(saved = false) {
+            const modal = document.getElementById('meetingAttendanceModal');
+            const minutesEl = document.getElementById('attMinutes');
+            if (!saved && !modal.classList.contains('hidden') && minutesEl.value !== minutesEl.defaultValue && !confirm('저장하지 않은 회의록이 있습니다. 저장하지 않고 닫을까요?')) return;
             document.getElementById('meetingAttendanceModal').classList.add('hidden');
         }
 
@@ -9883,7 +9989,12 @@
 
             const refEl = document.getElementById('attPerPersonRef');
             if (refEl) {
-                if (amount > 0 && totalPeople > 0) {
+                const mt = appState.meetings.find(m => m.id === document.getElementById('attEditMeetId').value);
+                const picked = getAttLedgerPicked().length;
+                if (picked) {
+                    refEl.textContent = `장부 지출 ${picked}건 ${formatKRW(amount)}${totalPeople ? ` (1인당 약 ${formatKRW(Math.round(amount / totalPeople))})` : ''}을 연결합니다. 새 지출은 만들지 않습니다.`
+                        + (mt && mt.linkedTxId && !usesLedgerTx(mt) ? ' 이 모임이 자동 등록했던 식사비 지출은 장부에서 지워집니다.' : '');
+                } else if (amount > 0 && totalPeople > 0) {
                     const perPerson = Math.round(amount / totalPeople);
                     refEl.textContent = `식사비 ${formatKRW(amount)} (1인당 약 ${formatKRW(perPerson)}) → 식비/모임비 지출로 자동 등록`;
                 } else {
@@ -9910,6 +10021,7 @@
                             <span class="font-mono text-teal-700 mr-1">${escapeHtml(mt.date)}</span>
                             <span>${escapeHtml(mt.place)}</span>
                             <span class="ml-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-extrabold">참석 ${mt.totalPeople}명</span>
+                            ${mt.minutes ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold">회의록</span>' : ''}
                         </div>
                         <div class="text-[11px] text-slate-500 mt-0.5 truncate max-w-sm" title="${escapeHtml((mt.attendeeNames || []).join(', '))}">
                             참석자: ${escapeHtml((mt.attendeeNames || []).join(', '))}${mt.guestCount > 0 ? ` 외 게스트 ${mt.guestCount}명` : ''}
@@ -9929,7 +10041,14 @@
             if (!requireAdminPermission('정기모임 등록')) return;
             const place = (document.getElementById('attPlace').value || '').trim();
             const date = document.getElementById('attDate').value || CURRENT_YYYY_MM_DD;
-            const amount = Math.max(0, parseNum(document.getElementById('attAmount').value) || 0);
+            if (sync.isOutdated()) {
+                showToast('정기모임을 저장하려면 구글 서버 코드(Code.gs)를 먼저 새 버전으로 배포해 주세요.', 'error');
+                return;
+            }
+            const picked = getAttLedgerPicked();
+            const ledgerLink = picked.length ? LEDGER_LINK + picked.map(t => t.id).join(',') : '';
+            const amount = picked.length ? picked.reduce((sum, t) => sum + (Number(t.amount) || 0), 0) : Math.max(0, parseNum(document.getElementById('attAmount').value) || 0);
+            const minutes = document.getElementById('attMinutes').value.trim();
             const guests = Math.max(0, parseInt(document.getElementById('attGuestCount').value, 10) || 0);
             const memo = (document.getElementById('attMemo').value || '').trim();
             const receiptImages = attReceiptImages.length > 0 ? [...attReceiptImages] : (document.getElementById('attReceiptDataUrl')?.value ? [document.getElementById('attReceiptDataUrl').value] : []);
@@ -9954,11 +10073,11 @@
 
             if (existingMeet) {
                 pushUndoSnapshot('정기모임 인원체크 수정');
-                let linkedTx = existingMeet.linkedTxId
+                const linkedTx = existingMeet.linkedTxId // 이 모임이 자동 등록한 지출. 가져온 지출은 해당하지 않는다
                     ? (appState.transactions || []).find(t => t.id === existingMeet.linkedTxId)
                     : null;
 
-                if (autoExpense && amount > 0) {
+                if (!ledgerLink && autoExpense && amount > 0) {
                     if (linkedTx) {
                         linkedTx.type = 'EXPENSE';
                         linkedTx.date = date;
@@ -9981,9 +10100,9 @@
                         });
                         existingMeet.linkedTxId = newTxId;
                     }
-                } else if (linkedTx) {
-                    appState.transactions = (appState.transactions || []).filter(t => t.id !== linkedTx.id);
-                    existingMeet.linkedTxId = '';
+                } else {
+                    if (linkedTx) appState.transactions = appState.transactions.filter(t => t.id !== linkedTx.id);
+                    existingMeet.linkedTxId = ledgerLink;
                 }
 
                 existingMeet.date = date;
@@ -9994,6 +10113,7 @@
                 existingMeet.totalPeople = totalPeople;
                 existingMeet.amount = amount;
                 existingMeet.memo = memo;
+                existingMeet.minutes = minutes;
                 existingMeet.receiptImage = receiptImage;
                 existingMeet.receiptImages = receiptImages;
 
@@ -10001,7 +10121,7 @@
                 populateYearFilter();
                 refreshAllViews();
                 renderMeetingAttendanceHistory();
-                closeMeetingAttendanceModal();
+                closeMeetingAttendanceModal(true);
                 showToast(`'${place}' 정기모임(${totalPeople}명) 및 지출 내역이 수정되었습니다.`, 'success');
                 return;
             }
@@ -10009,8 +10129,8 @@
             pushUndoSnapshot('정기모임 인원체크 등록');
             if (!Array.isArray(appState.meetings)) appState.meetings = [];
 
-            let linkedTxId = '';
-            if (autoExpense && amount > 0) {
+            let linkedTxId = ledgerLink;
+            if (!ledgerLink && autoExpense && amount > 0) {
                 linkedTxId = `tx_meet_${Date.now()}`;
                 appState.transactions.push({
                     id: linkedTxId,
@@ -10034,6 +10154,7 @@
                 totalPeople,
                 amount,
                 memo,
+                minutes,
                 receiptImage,
                 receiptImages,
                 linkedTxId
@@ -10043,9 +10164,11 @@
             populateYearFilter();
             refreshAllViews();
             renderMeetingAttendanceHistory();
-            closeMeetingAttendanceModal();
+            closeMeetingAttendanceModal(true);
             showToast(
-                linkedTxId
+                ledgerLink
+                    ? `'${place}' 모임 출석(${totalPeople}명)을 기록하고 장부 지출 ${picked.length}건을 연결했습니다.`
+                    : linkedTxId
                     ? `'${place}' 모임 출석(${totalPeople}명)과 식사비 지출(${formatKRW(amount)})이 장부에 자동 등록되었습니다!`
                     : `'${place}' 정기모임 출석(${totalPeople}명)이 기록되었습니다.`,
                 'success'
@@ -10054,7 +10177,8 @@
 
         function deleteMeetingAttendance(meetId) {
             if (!requireAdminPermission('모임 이력 삭제')) return;
-            openConfirmModal('정기모임 이력 삭제', '선택한 정기모임 출석 기록(연동된 식사비 지출 내역 포함)을 삭제하시겠습니까?', () => {
+            const fromLedger = appState.meetings.some(m => m.id === meetId && usesLedgerTx(m));
+            openConfirmModal('정기모임 이력 삭제', `선택한 정기모임 출석 기록과 회의록을 삭제하시겠습니까?\n${fromLedger ? '장부에서 가져온 지출은 그대로 남습니다.' : '자동 등록된 식사비 지출도 함께 삭제됩니다.'}`, () => {
                 pushUndoSnapshot('정기모임 이력 삭제');
                 const target = (appState.meetings || []).find(m => m.id === meetId);
                 if (target && target.linkedTxId) {
@@ -10114,7 +10238,7 @@
                         `📍 장소: ${place}\n` +
                         `👥 참석 인원 (${totalPeople}명): ${checkedNames.join(', ')}${guests > 0 ? ` 외 게스트 ${guests}명` : ''}\n\n` +
                         `[결산 내역]\n` +
-                        `  식사비  :  ${formatKRW(amount)}\n\n\n` +
+                        `  ${getAttLedgerPicked().length ? '모임 지출' : '식사비'}  :  ${formatKRW(amount)}\n\n\n` +
                         `함께해 주신 회원 여러분 모두 감사합니다! 😊`;
 
             let copied = copyTextToClipboard(msg);

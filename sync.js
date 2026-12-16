@@ -22,7 +22,7 @@
     },
     meetings: {
       linkedTxId: 'str', date: 'str', place: 'str', attendeeIds: 'list', attendeeNames: 'list', guestCount: 'int',
-      totalPeople: 'int', amount: 'int', memo: 'str', receiptIds: 'photos'
+      totalPeople: 'int', amount: 'int', memo: 'str', receiptIds: 'photos', minutes: 'str'
     }
   };
   const SETTINGS = [
@@ -202,7 +202,7 @@
 
     async function pull() {
       const snapshot = await api('fullSnapshot');
-      outdated = Object.keys(TABLES).some(table => snapshot[table].some(row => Object.keys(TABLES[table]).some(name => !(name in row))))
+      outdated = Object.keys(TABLES).some(table => Object.keys(TABLES[table]).some(name => !snapshot.fields?.[table]?.includes(name)))
         || !SETTINGS.every(id => (snapshot.settingIds || []).includes(id));
       const result = rebase(state, base, snapshot, defaults);
       base = result.base;
