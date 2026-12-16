@@ -146,7 +146,7 @@ function describeRow({ table, id, record }) {
         case 'transactions': return `장부 ${row.date || ''} ${row.description || ''}`;
         case 'events': return `경조사 ${row.date || ''} ${row.memberName || ''}`;
         case 'meetings': return `모임 ${row.date || ''} ${row.place || ''}`;
-        default: return '모임 설정';
+        default: return id === 'rules' ? '회칙' : '모임 설정';
     }
 }
 
@@ -159,6 +159,67 @@ function askConflict(conflicts) {
         dialog.oncancel = e => e.preventDefault(); // Esc로 내 수정이 사라지지 않게 한다
         dialog.onclose = () => resolve(dialog.returnValue === 'mine');
     });
+}
+
+// ------------------------------------------------------------------ 회칙
+
+function openRules() {
+    if (!requireAdminPermission('회칙 수정')) return;
+    byId('rulesText').value = appState.settings.rules || '';
+    byId('rulesMessage').textContent = '';
+    previewRules();
+    byId('rulesDialog').showModal();
+    byId('rulesDialog').oncancel = e => { // Esc
+        e.preventDefault();
+        closeRules();
+    };
+}
+
+function previewRules() {
+    const box = byId('rulesPreview');
+    const top = box.scrollTop;
+    box.innerHTML = rulesHtml(byId('rulesText').value) || '<p class="text-slate-500">내용이 없습니다.</p>';
+    box.querySelectorAll('details').forEach(el => { el.open = true; });
+    box.scrollTop = top;
+}
+
+function closeRules() {
+    const changed = byId('rulesText').value !== (appState.settings.rules || '');
+    if (!changed || confirm('저장하지 않은 회칙 수정 내용이 있습니다. 버리고 닫을까요?')) byId('rulesDialog').close();
+}
+
+// docx는 압축 파일이다. 엑셀에 쓰는 XLSX의 압축 풀기를 함께 쓴다.
+async function importRules(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    byId('rulesMessage').textContent = '';
+    try {
+        const entry = XLSX.CFB.find(XLSX.CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' }), '/word/document.xml');
+        const text = docxToRules(new TextDecoder().decode(new Uint8Array(entry.content)));
+        if (!text) throw new Error('글이 없음');
+        if (byId('rulesText').value.trim() && !confirm('지금 글을 지우고 불러온 회칙으로 바꿀까요?')) return;
+        byId('rulesText').value = text;
+        previewRules();
+    } catch (err) {
+        console.error(err);
+        byId('rulesMessage').textContent = '파일을 읽지 못했습니다. 워드에서 .docx로 저장한 파일인지 확인해 주세요.';
+    }
+}
+
+function saveRules(e) {
+    e.preventDefault();
+    const text = byId('rulesText').value.trim();
+    const problem = sync.isOutdated() ? '저장하려면 구글 서버 코드(Code.gs)를 먼저 새 버전으로 배포해 주세요.'
+        : JSON.stringify(text).length > RULES_MAX ? '회칙이 너무 깁니다. 4만 자보다 짧게 줄여 주세요.' : '';
+    byId('rulesMessage').textContent = problem;
+    if (problem) return;
+    if (!text && appState.settings.rules && !confirm('회칙을 모두 지울까요? 회원 화면에서도 사라집니다.')) return;
+    pushUndoSnapshot('회칙 수정');
+    appState.settings.rules = text;
+    saveStateToStorage();
+    byId('rulesDialog').close();
+    showToast('회칙을 저장했습니다.', 'success');
 }
 
 // ------------------------------------------------------------------ 사진

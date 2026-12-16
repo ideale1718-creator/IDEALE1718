@@ -278,6 +278,7 @@
         }
     </style>
     <link rel="stylesheet" href="manager.css">
+    <link rel="stylesheet" href="rules.css">
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
 
@@ -341,6 +342,10 @@
                     <button onclick="openClubSettingsModal()" class="admin-only hidden px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 border border-slate-200/90">
                         <i class="fa-solid fa-building-columns text-sky-500"></i>
                         <span>설정</span>
+                    </button>
+                    <button onclick="openRules()" class="admin-only hidden px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 border border-slate-200/90">
+                        <i class="fa-solid fa-scroll text-indigo-500"></i>
+                        <span>회칙</span>
                     </button>
                     <button onclick="exportBackupJSON()" class="admin-only hidden px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 border border-slate-200/90">
                         <i class="fa-solid fa-download text-emerald-500"></i>
@@ -1745,6 +1750,33 @@
         </form>
     </dialog>
 
+    <!-- ==================== 5-A5. 회칙 보기·수정 ==================== -->
+    <dialog id="rulesDialog" class="rounded-2xl p-0 max-w-5xl w-full shadow-2xl" aria-labelledby="rulesTitle">
+        <form onsubmit="saveRules(event)" class="p-5 space-y-3 max-h-[92vh] overflow-auto">
+            <div class="flex items-center justify-between gap-2">
+                <h2 id="rulesTitle" class="font-extrabold text-slate-900">회칙 수정</h2>
+                <button type="button" onclick="closeRules()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">닫기</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-bold cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500">워드 파일(.docx) 불러오기<input type="file" accept=".docx" onchange="importRules(event)" class="sr-only"></label>
+                <p class="text-xs text-slate-500">불러오면 아래 글이 바뀝니다. 저장을 눌러야 회원에게 보입니다.</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                    <label for="rulesText" class="block text-sm font-bold text-slate-700">내용 고치기</label>
+                    <textarea id="rulesText" oninput="previewRules()" spellcheck="false" placeholder="제1장 총칙&#10;&#10;제1조(명칭) 본 회의 명칭은 …" class="w-full h-[58vh] rounded-xl border-2 border-indigo-300 p-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                    <p class="text-xs text-slate-500">줄을 <b>제1장</b>, <b>제1조(제목)</b>, <b>부칙</b>, <b>[별첨]</b>, <b>1.</b>, <b>-</b>로 시작하면 알아서 모양을 잡습니다. 표는 칸 사이에 <b>|</b>를 넣습니다.</p>
+                </div>
+                <div class="space-y-1 min-w-0">
+                    <p class="text-sm font-bold text-slate-700">회원에게 보이는 모습</p>
+                    <div id="rulesPreview" class="rules h-[58vh] overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-2 text-sm content-start"></div>
+                </div>
+            </div>
+            <p id="rulesMessage" role="alert" class="text-sm font-semibold text-rose-600 min-h-[1.25rem]"></p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">저장</button>
+        </form>
+    </dialog>
+
     <!-- ==================== 5-A4. 시스템 관리 (admin 전용) ==================== -->
     <dialog id="systemDialog" class="rounded-2xl p-0 max-w-3xl w-full shadow-2xl">
         <div class="p-5 space-y-5 max-h-[88vh] overflow-auto">
@@ -2907,6 +2939,7 @@
     <script src="image.js"></script>
     <script src="api.js"></script>
     <script src="sync.js"></script>
+    <script src="rules.js"></script>
     <script>
         // -------------------------------------------------------------------------
         // 0. 전역 상수 및 상태 초기화

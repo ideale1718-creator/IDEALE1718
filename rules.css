@@ -1,0 +1,16 @@
+/* 회칙. 관리 화면의 미리보기와 회원 화면이 함께 쓴다. */
+.rules { display: grid; gap: .6rem; min-width: 0; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+.rules-section { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: .85rem 1rem; min-width: 0; }
+.rules-section > summary, .rules-section > h2 { font-size: 1.05rem; font-weight: 800; color: #1e3a8a; cursor: pointer; }
+.rules-section > h2 { cursor: auto; }
+.rules-intro { text-align: center; color: #475569; }
+.rules-article { margin-top: .9rem; }
+.rules-intro .rules-article { margin-top: 0; }
+.rules-article h3 { margin: 0 0 .15rem; font-size: 1rem; font-weight: 800; color: #0f172a; }
+.rules-article p { margin: .15rem 0; }
+.rules-article .rules-item { padding-left: 1.2em; text-indent: -1.2em; }
+.rules-article .rules-sub { padding-left: 2.2em; text-indent: -1em; }
+.rules-table { overflow-x: auto; margin-top: .4rem; }
+.rules-table table { width: 100%; border-collapse: collapse; font-size: .85rem; text-align: center; }
+.rules-table th, .rules-table td { border: 1px solid #cbd5e1; padding: .35rem .3rem; }
+.rules-table th { background: #f1f5f9; }

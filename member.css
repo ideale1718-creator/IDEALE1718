@@ -41,8 +41,8 @@ input { width: 100%; border: 2px solid #cbd5e1; border-radius: .9rem; background
 .account-number { font-weight: 800; word-break: break-word; }
 .top-cards { display: grid; gap: .7rem; margin-top: .7rem; }
 .search { margin-top: .9rem; }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; padding: .7rem 0; position: sticky; top: 0; background: #f8fafc; z-index: 5; }
-.tabs button { padding: .65rem .2rem; font-size: .92rem; font-weight: 800; color: #475569; }
+.tabs { display: grid; grid-template-columns: repeat(4, auto); gap: .3rem; padding: .7rem 0; position: sticky; top: 0; background: #f8fafc; z-index: 5; }
+.tabs button { padding: .65rem .1rem; font-size: .88rem; white-space: nowrap; font-weight: 800; color: #475569; }
 .tabs [aria-current="page"], .chips [aria-pressed="true"] { background: #1e40af; border-color: #1e40af; color: #fff; }
 footer { text-align: center; padding: 1.5rem 0 0; color: #64748b; font-size: .82rem; }
 

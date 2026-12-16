@@ -27,7 +27,7 @@
   };
   const SETTINGS = [
     'clubName', 'fiscalStartMonth', 'defaultMonthlyFee', 'feeEffectiveFrom', 'prevMonthlyFee', 'annualDiscount',
-    'carryOverBalance', 'carryOverByYear', 'bankName', 'accountNumber', 'accountHolder', 'presidentName',
+    'carryOverBalance', 'carryOverByYear', 'bankName', 'accountNumber', 'accountHolder', 'presidentName', 'rules',
     'customRoles', 'customEventCategories', 'customExpenseCategories', 'customIncomeCategories'
   ];
   const PHOTO = 'photo:'; // 서버에 저장된 사진은 'photo:<id>', 아직 올리지 않은 사진은 'data:…'로 둔다
@@ -202,7 +202,8 @@
 
     async function pull() {
       const snapshot = await api('fullSnapshot');
-      outdated = Object.keys(TABLES).some(table => snapshot[table].some(row => Object.keys(TABLES[table]).some(name => !(name in row))));
+      outdated = Object.keys(TABLES).some(table => snapshot[table].some(row => Object.keys(TABLES[table]).some(name => !(name in row))))
+        || !SETTINGS.every(id => (snapshot.settingIds || []).includes(id));
       const result = rebase(state, base, snapshot, defaults);
       base = result.base;
       rev = snapshot.rev;

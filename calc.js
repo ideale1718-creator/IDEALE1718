@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
     accountNumber: '',
     accountHolder: '',
     presidentName: '',
+    rules: '', // 회칙. 쓰는 법은 rules.js
     customRoles: [...DEFAULT_MEMBER_ROLES],
     customEventCategories: [...DEFAULT_EVENT_CATEGORIES],
     customExpenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],

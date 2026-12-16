@@ -153,9 +153,9 @@ function renderMain() {
     const focused = main.contains(document.activeElement) ? document.activeElement.dataset : null; // 다시 그려도 키보드 위치를 지킨다
     const opened = new Set([...main.querySelectorAll('details[open]')].map(el => el.dataset.key));
     document.querySelectorAll('.tabs button').forEach(button => button.setAttribute('aria-current', button.dataset.value === view.tab ? 'page' : 'false'));
-    byId('search').placeholder = { status: '회원 이름 검색', ledger: '장부 내용·분류 검색', meetings: '장소·참석자·내용 검색' }[view.tab];
+    byId('search').placeholder = { status: '회원 이름 검색', ledger: '장부 내용·분류 검색', meetings: '장소·참석자·내용 검색', rules: '회칙에서 찾기 (예: 경조금)' }[view.tab];
     const member = view.tab === 'status' && getMemberById(view.memberId);
-    main.innerHTML = member ? memberDetail(member) : { status: statusTab, ledger: ledgerTab, meetings: meetingsTab }[view.tab]();
+    main.innerHTML = member ? memberDetail(member) : { status: statusTab, ledger: ledgerTab, meetings: meetingsTab, rules: rulesTab }[view.tab]();
     main.querySelectorAll('details').forEach(el => { el.open = opened.has(el.dataset.key); });
     if (focused) [...main.querySelectorAll('[data-action], select')].find(el => ['action', 'key', 'value'].every(k => el.dataset[k] === focused[k]))?.focus({ preventScroll: true });
 }
@@ -366,6 +366,16 @@ function meetingsTab() {
         }).join('')}</div>` : empty('해당하는 경조사가 없습니다.')}`;
 }
 
+// ------------------------------------------------------------------ 회칙
+
+function rulesTab() {
+    const text = appState.settings.rules;
+    if (!text) return empty('아직 등록된 회칙이 없습니다.');
+    const found = rulesHtml(text, view.search);
+    if (!found) return empty('찾는 말이 회칙에 없습니다.');
+    return `${view.search.trim() ? '' : '<button type="button" data-action="rulesAll">모두 펼치기·접기</button>'}<div class="rules">${found}</div>`;
+}
+
 // ------------------------------------------------------------------ 창과 사진
 
 // 회원 상세와 창은 열 때 방문 기록을 한 칸 쌓아 휴대폰의 뒤로가기로 닫힌다. 화면에서 닫으면 그 한 칸을 되돌린다.
@@ -466,6 +476,11 @@ const ACTIONS = {
     statusFilter: value => { view.statusFilter = value; renderMain(); },
     ledgerFilter: value => { view.ledgerFilter = value; renderMain(); },
     amount: () => { view.showAmount = !view.showAmount; renderMain(); },
+    rulesAll: () => {
+        const all = [...byId('main').querySelectorAll('.rules details')];
+        const open = !all.every(el => el.open);
+        all.forEach(el => { el.open = open; });
+    },
     chart: value => { view.chartMonth = value; renderMain(); },
     step: (value, { key }) => {
         // 목록은 최신순이다
@@ -539,7 +554,7 @@ document.addEventListener('touchend', e => {
     const dx = e.changedTouches[0].clientX - touchStart.clientX;
     const dy = e.changedTouches[0].clientY - touchStart.clientY;
     if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-    const tabs = ['status', 'ledger', 'meetings'];
+    const tabs = ['status', 'ledger', 'meetings', 'rules'];
     const next = tabs[tabs.indexOf(view.tab) + (dx < 0 ? 1 : -1)];
     if (next) setTab(next);
 }, { passive: true });
