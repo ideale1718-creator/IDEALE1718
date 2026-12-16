@@ -1751,15 +1751,15 @@
     </dialog>
 
     <!-- ==================== 5-A5. 회칙 보기·수정 ==================== -->
-    <dialog id="rulesDialog" class="rounded-2xl p-0 max-w-5xl w-full shadow-2xl" aria-labelledby="rulesTitle">
+    <dialog id="rulesDialog" ondragover="dragRules(event)" ondragleave="dragRules(event)" ondrop="dragRules(event)" class="rounded-2xl p-0 max-w-5xl w-full shadow-2xl" aria-labelledby="rulesTitle">
         <form onsubmit="saveRules(event)" class="p-5 space-y-3 max-h-[92vh] overflow-auto">
             <div class="flex items-center justify-between gap-2">
                 <h2 id="rulesTitle" class="font-extrabold text-slate-900">회칙 수정</h2>
                 <button type="button" onclick="closeRules()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">닫기</button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <label class="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-bold cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500">워드 파일(.docx) 불러오기<input type="file" accept=".docx" onchange="importRules(event)" class="sr-only"></label>
-                <p class="text-xs text-slate-500">불러오면 아래 글이 바뀝니다. 저장을 눌러야 회원에게 보입니다.</p>
+                <label class="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-bold cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500">워드 파일(.docx) 불러오기<input type="file" accept=".docx" onchange="importRules(this.files[0]); this.value = ''" class="sr-only"></label>
+                <p class="text-xs text-slate-500">이 창에 파일을 끌어다 놓아도 됩니다. 불러오면 아래 글이 바뀝니다. 저장을 눌러야 회원에게 보입니다.</p>
             </div>
             <div class="grid md:grid-cols-2 gap-3">
                 <div class="space-y-1">

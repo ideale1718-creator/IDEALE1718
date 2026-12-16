@@ -108,3 +108,6 @@ dialog::backdrop { background: rgb(15 23 42 / .6); }
     }
     #toastContainer { bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* 회칙 파일을 끌어온 동안 */
+#rulesDialog.dropping { outline: 4px dashed #6366f1; outline-offset: -8px; }

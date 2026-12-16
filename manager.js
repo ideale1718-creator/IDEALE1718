@@ -189,9 +189,7 @@ function closeRules() {
 }
 
 // docx는 압축 파일이다. 엑셀에 쓰는 XLSX의 압축 풀기를 함께 쓴다.
-async function importRules(e) {
-    const file = e.target.files[0];
-    e.target.value = '';
+async function importRules(file) {
     if (!file) return;
     byId('rulesMessage').textContent = '';
     try {
@@ -205,6 +203,15 @@ async function importRules(e) {
         console.error(err);
         byId('rulesMessage').textContent = '파일을 읽지 못했습니다. 워드에서 .docx로 저장한 파일인지 확인해 주세요.';
     }
+}
+
+// 회칙 창 어디에 놓아도 불러온다. 글자를 끌어 옮기는 것은 입력칸의 원래 동작에 맡긴다.
+function dragRules(e) {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault(); // 브라우저가 파일을 열면 고치던 글이 사라진다
+    const inside = e.type === 'dragover' || (e.type === 'dragleave' && byId('rulesDialog').contains(e.relatedTarget));
+    byId('rulesDialog').classList.toggle('dropping', inside);
+    if (e.type === 'drop') importRules(e.dataTransfer.files[0]);
 }
 
 function saveRules(e) {
