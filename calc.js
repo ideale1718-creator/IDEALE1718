@@ -30,15 +30,20 @@ const DEFAULT_SETTINGS = {
     customIncomeCategories: [...DEFAULT_INCOME_CATEGORIES]
 };
 
-// 모임의 linkedTxId: 모임이 만든 식사비 지출은 그 id, 장부에서 가져온 지출은 'ledger:id,id,…'
+// 모임의 linkedTxId: 모임이 만든 식사비 지출은 그 id, 장부에서 가져온 지출은 'ledger:id,!id,…' (!는 장부에 참석인원을 표시하지 않는 지출)
 // 가져온 지출은 모임을 고치거나 지워도 장부에 그대로 둔다.
 const LEDGER_LINK = 'ledger:';
 const usesLedgerTx = meeting => (meeting.linkedTxId || '').startsWith(LEDGER_LINK);
 
 function meetingTxIds(meeting) {
     const link = meeting.linkedTxId || '';
-    return (usesLedgerTx(meeting) ? link.slice(LEDGER_LINK.length) : link).split(',').filter(Boolean);
+    return (usesLedgerTx(meeting) ? link.slice(LEDGER_LINK.length).replace(/!/g, '') : link).split(',').filter(Boolean);
 }
+
+const showsAttendees = (meeting, txId) => !(meeting.linkedTxId || '').slice(LEDGER_LINK.length).split(',').includes(`!${txId}`);
+
+// 지출이 하나뿐이면 늘 참석인원을 표시한다
+const makeLedgerLink = (txIds, isShown) => (txIds.length ? LEDGER_LINK + txIds.map(id => (txIds.length === 1 || isShown(id) ? id : `!${id}`)).join(',') : '');
 
 function getMemberById(id) {
     return appState.members.find(m => m.id === id) || null;

@@ -358,7 +358,7 @@ function meetingsTab() {
             return `<article class="card"><div class="head"><b>${esc(m.place)}</b><span class="pill ${people ? 'PAID' : ''}">${people ? `참석 ${people}명` : '장부 지출'}</span></div>
                 <div class="sub">${esc(m.date)}${m.amount ? ` · ${spent.length ? '지출' : '식사비'} ${won(m.amount)}` : ''}</div>
                 ${spent.length > 1 ? `<div class="rows">${spent.map(t => `<div class="row"><span>${esc(ledgerText(t))}</span><span class="money">${won(t.amount)}</span></div>`).join('')}</div>` : ''}
-                ${m.attendeeNames.length ? `<div>참석: ${esc(m.attendeeNames.join(', '))}</div>` : ''}${m.memo ? `<div>메모: ${esc(m.memo)}</div>` : ''}${m.minutes ? `<details data-key="minutes-${esc(m.id)}"><summary>회의록</summary><div class="minutes">${esc(m.minutes)}</div></details>` : ''}${photoButton(m.receiptIds, m.place)}</article>`;
+                ${m.attendeeNames.length ? `<div>참석: ${esc(m.attendeeNames.join(', '))}</div>` : ''}${m.memo ? `<div>메모: ${esc(m.memo)}</div>` : ''}${m.minutes ? `<div class="minutes"><b>회의내용</b>\n${esc(m.minutes)}</div>` : ''}${photoButton(m.receiptIds, m.place)}</article>`;
         }).join('')}</div>` : empty('해당하는 모임이 없습니다.')}
         <h2>경조사·특별회비 ${events.length}건</h2>
         ${events.length ? `<div class="list">${events.map(e => {

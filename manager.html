@@ -277,8 +277,8 @@
             color: #4338ca !important;
         }
     </style>
-    <link rel="stylesheet" href="manager.css">
-    <link rel="stylesheet" href="rules.css">
+    <link rel="stylesheet" href="manager.css?v=af91acb1">
+    <link rel="stylesheet" href="rules.css?v=82d066c6">
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
 
@@ -2803,6 +2803,10 @@
                     <summary class="text-xs font-bold text-rose-800 cursor-pointer">지출내역에서 가져오기 (여러 건 선택 가능) <span id="attLedgerSummary"></span></summary>
                     <input type="search" id="attLedgerSearch" oninput="renderAttLedger()" onkeydown="if (event.key === 'Enter') event.preventDefault()" aria-label="지출내역 검색" placeholder="날짜·내용·분류·금액 검색 (예: 12-13, 숙박)" class="w-full mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
                     <div id="attLedgerList" class="mt-1.5 max-h-44 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white text-xs"></div>
+                    <fieldset id="attShownBox" class="hidden mt-2 rounded-lg border border-teal-200 bg-white p-2 text-xs">
+                        <legend class="px-1 font-bold text-teal-800">결산장부에 참석인원을 표시할 지출</legend>
+                        <div id="attShownList" class="space-y-1"></div>
+                    </fieldset>
                 </details>
 
                 <!-- 영수증·모임 사진 첨부 (최대 10장) -->
@@ -2945,14 +2949,14 @@
     <button type="button" id="quickAddBtn" class="no-print" onclick="openEntrySheet()" aria-label="빠른 입력"><i class="fa-solid fa-plus"></i></button>
 
     <!-- ==================== 8. JAVASCRIPT 애플리케이션 로직 ==================== -->
-    <script src="config.js"></script>
-    <script src="calc.js"></script>
-    <script src="roster.js"></script>
-    <script src="bank.js"></script>
-    <script src="image.js"></script>
-    <script src="api.js"></script>
-    <script src="sync.js"></script>
-    <script src="rules.js"></script>
+    <script src="config.js?v=1107d4cd"></script>
+    <script src="calc.js?v=44d1fce9"></script>
+    <script src="roster.js?v=9917217e"></script>
+    <script src="bank.js?v=854f10ae"></script>
+    <script src="image.js?v=91e66a2f"></script>
+    <script src="api.js?v=03cdb364"></script>
+    <script src="sync.js?v=6a2930de"></script>
+    <script src="rules.js?v=179f1023"></script>
     <script>
         // -------------------------------------------------------------------------
         // 0. 전역 상수 및 상태 초기화
@@ -6820,7 +6824,10 @@
                                 if (names.length > 0) attendeeLine = names.join(', ');
                             }
                         }
-                    } else if (meetingByTxId.has(t.id)) attendeeLine = (meetingByTxId.get(t.id).attendeeNames || []).join(', ');
+                    } else if (meetingByTxId.has(t.id) && showsAttendees(meetingByTxId.get(t.id), t.id)) {
+                        const mt = meetingByTxId.get(t.id);
+                        attendeeLine = `총 ${mt.totalPeople}명 · ${(mt.attendeeNames || []).join(', ')}${mt.guestCount > 0 ? ` 외 게스트 ${mt.guestCount}명` : ''}`;
+                    }
                     return {
                         id: t.id,
                         source: 'TRANSACTION',
@@ -9824,12 +9831,13 @@
         function refreshMeetingLinks() {
             appState.meetings.filter(usesLedgerTx).forEach(mt => {
                 const list = appState.transactions.filter(t => t.type === 'EXPENSE' && meetingTxIds(mt).includes(t.id));
-                mt.linkedTxId = list.length ? LEDGER_LINK + list.map(t => t.id).join(',') : '';
+                mt.linkedTxId = makeLedgerLink(list.map(t => t.id), id => showsAttendees(mt, id));
                 mt.amount = list.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
             });
         }
 
         const attLedgerIds = new Set(); // 모임 창에서 고른 장부 지출
+        const attShownIds = new Set(); // 그중 장부에 참석인원을 표시할 지출
         let attTypedAmount = '0'; // 지출을 고르기 전에 적혀 있던 금액
 
         // 다른 모임이나 경조사에 이미 연결된 지출과, 이 모임이 자동 등록한 지출은 빼고 보인다
@@ -9857,6 +9865,13 @@
                 </label>`).join('') || `<div class="py-3 text-center text-slate-400">${list.length ? '찾는 지출이 없습니다.' : '가져올 지출이 없습니다.'}</div>`;
             const picked = getAttLedgerPicked();
             document.getElementById('attLedgerSummary').textContent = picked.length ? `· ${picked.length}건 ${formatKRW(picked.reduce((sum, t) => sum + (Number(t.amount) || 0), 0))} 선택` : '';
+            document.getElementById('attShownBox').classList.toggle('hidden', picked.length < 2);
+            document.getElementById('attShownList').innerHTML = picked.map(t => `
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" ${attShownIds.has(t.id) ? 'checked' : ''} onchange="attShownIds[this.checked ? 'add' : 'delete']('${escapeHtml(t.id)}')" class="rounded text-teal-600 shrink-0">
+                    <span class="flex-1 min-w-0 break-words">${escapeHtml(t.date)} ${escapeHtml(t.description || t.category)}</span>
+                    <span class="shrink-0">${formatKRW(t.amount)}</span>
+                </label>`).join('');
         }
 
         function toggleAttLedger(id, checked) {
@@ -9872,8 +9887,13 @@
                     if (dateEl.value === CURRENT_YYYY_MM_DD) dateEl.value = tx.date;
                 }
             }
-            if (checked) attLedgerIds.add(id);
-            else attLedgerIds.delete(id);
+            if (checked) {
+                if (!attLedgerIds.size) attShownIds.add(id); // 처음 고른 지출에만 표시해 두고 나머지는 직접 고른다
+                attLedgerIds.add(id);
+            } else {
+                attLedgerIds.delete(id);
+                attShownIds.delete(id);
+            }
 
             const photos = photosOf(tx).filter(ref => !/^photo:bank-|;kind=bank;/.test(ref)); // 통장 사진은 모임 사진이 아니다
             if (checked) {
@@ -9912,7 +9932,11 @@
             const minutesEl = document.getElementById('attMinutes');
             minutesEl.value = minutesEl.defaultValue = mt?.minutes || '';
             attLedgerIds.clear();
-            if (mt && usesLedgerTx(mt)) meetingTxIds(mt).forEach(id => attLedgerIds.add(id));
+            attShownIds.clear();
+            if (mt && usesLedgerTx(mt)) meetingTxIds(mt).forEach(id => {
+                attLedgerIds.add(id);
+                if (showsAttendees(mt, id)) attShownIds.add(id);
+            });
             attTypedAmount = '0';
             document.getElementById('attAmount').readOnly = false;
             document.getElementById('attLedgerSearch').value = '';
@@ -10046,7 +10070,7 @@
                 return;
             }
             const picked = getAttLedgerPicked();
-            const ledgerLink = picked.length ? LEDGER_LINK + picked.map(t => t.id).join(',') : '';
+            const ledgerLink = makeLedgerLink(picked.map(t => t.id), id => attShownIds.has(id));
             const amount = picked.length ? picked.reduce((sum, t) => sum + (Number(t.amount) || 0), 0) : Math.max(0, parseNum(document.getElementById('attAmount').value) || 0);
             const minutes = document.getElementById('attMinutes').value.trim();
             const guests = Math.max(0, parseInt(document.getElementById('attGuestCount').value, 10) || 0);
@@ -10486,6 +10510,6 @@
             }
         });
     </script>
-    <script src="manager.js"></script>
+    <script src="manager.js?v=a294ed70"></script>
 </body>
 </html>
