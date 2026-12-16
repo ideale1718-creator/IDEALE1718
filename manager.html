@@ -1840,7 +1840,8 @@
                     <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-900 leading-relaxed">
                         <strong>사용 방법:</strong> 종이 통장 사진이나 모바일 뱅킹 거래내역 캡처 이미지를 선택하거나, 화면 캡처 후 <strong>Ctrl+V</strong>로 바로 붙여넣으세요.<br>
                         AI가 통장의 <strong>6자리 날짜(231211)·입금자명(006-박경호 등)·우측 입금액</strong>은 물론, 옆에 적힌 <strong>손글씨 귀속연월(23.12, 24.01 등)</strong>까지 자동 판독합니다!<br>
-                        <strong>거래일시·구분·거래금액·내용</strong>이 있는 거래내역 화면은 회원 회비, 기타 입금, 출금으로 나눠 등록합니다. 맨 위 <strong>제목 줄이 보이게</strong> 찍으면 더 정확합니다.
+                        <strong>거래일시·구분·거래금액·내용</strong>이 있는 거래내역 화면은 회원 회비, 기타 입금, 출금으로 나눠 등록합니다. 맨 위 <strong>제목 줄이 보이게</strong> 찍으면 더 정확합니다.<br>
+                        <strong>폰 은행 앱 캡처</strong>도 됩니다. <strong>'12월 16일 수요일' 같은 날짜가 보이게</strong>, 입금·출금이 모두 나오는 <strong>'전체'</strong> 목록을 캡처해 주세요.
                     </div>
 
                     <div id="bankImageDropZone" onclick="document.getElementById('bankPhotoFileInput').click()" class="border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-slate-50 hover:bg-indigo-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
@@ -8702,7 +8703,11 @@
             try {
                 // 판독은 줄이지 않은 원본으로 한다.
                 const progress = pct => { banner.textContent = `통장 이미지 판독 진행 중... ${pct}%`; };
-                const table = legacy ? null : await readStatementTable(await loadBankOcrImage(uploadedBankImageDataUrl), progress).catch(err => { console.error(err); return null; });
+                const image = await loadBankOcrImage(uploadedBankImageDataUrl);
+                const readers = [readStatementTable, (img, onProgress) => readStatementPhone(img, CURRENT_YYYY_MM_DD, onProgress)];
+                if (image.naturalHeight > image.naturalWidth) readers.reverse(); // 세로로 긴 사진은 폰 화면부터 본다
+                let table = null;
+                for (const reader of legacy ? [] : readers) table = table || await reader(image, progress).catch(err => { console.error(err); return null; });
                 if (uploadedBankFile !== analyzedFile) return; // 판독하는 동안 사진을 제거했거나 바꿨다
                 if (table) {
                     const tableText = statementToText(table);

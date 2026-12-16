@@ -1,6 +1,7 @@
 // 은행 앱의 거래내역 표를 읽어
 //   유형 1: 거래일시·구분·거래금액·거래 후 잔액·거래구분·내용·메모
 //   유형 2: 거래 일시·적요·거래 유형·거래 기관·계좌번호·거래 금액·거래 후 잔액·메모
+//   폰 화면: '12월 16일 수요일' 아래에 이름·금액, 시각·메모·잔액이 두 줄로 놓인 은행 앱 캡처
 // 회비, 기타 입금, 출금으로 나눈다. 다른 형식은 manager.html의 기존 방식이 처리한다.
 // calc.js처럼 전역 appState를 읽는다.
 
@@ -101,13 +102,13 @@ function statementToText({ rows, unread }) {
 
 // ------------------------------------------------------------------ 사진
 
-// 글자 위치로 제목 줄의 열 위치를 찾고, 각 거래의 글자를 열에 나눠 담는다. 제목 줄이 없으면 null
-function readStatementPhoto(ocrData) {
+// 판독한 글자를 같은 높이끼리 줄로 묶는다. height: 글자 높이의 가운데 값
+function statementBands(ocrData) {
     const words = ((ocrData && ocrData.words) || []).filter(w => w && w.bbox && String(w.text || '').trim()).map(w => ({
         text: String(w.text).trim(), x0: w.bbox.x0, x1: w.bbox.x1, x: (w.bbox.x0 + w.bbox.x1) / 2,
-        y: (w.bbox.y0 + w.bbox.y1) / 2, height: w.bbox.y1 - w.bbox.y0
+        y: (w.bbox.y0 + w.bbox.y1) / 2, height: w.bbox.y1 - w.bbox.y0, confidence: w.confidence
     }));
-    if (!words.length) return null;
+    if (!words.length) return { bands: [], height: 0 };
     const height = words.map(w => w.height).sort((a, b) => a - b)[Math.floor(words.length / 2)];
     const bands = [];
     [...words].sort((a, b) => a.y - b.y).forEach(word => {
@@ -121,7 +122,12 @@ function readStatementPhoto(ocrData) {
         band.words.sort((a, b) => a.x0 - b.x0);
         band.text = band.words.map(w => w.text).join(' ');
     });
+    return { bands, height };
+}
 
+// 글자 위치로 제목 줄의 열 위치를 찾고, 각 거래의 글자를 열에 나눠 담는다. 제목 줄이 없으면 null
+function readStatementPhoto(ocrData) {
+    const { bands, height } = statementBands(ocrData);
     let columns = null;
     const headerIndex = bands.findIndex(band => (columns = findStatementColumns(band.words)));
     if (headerIndex < 0) return null;
@@ -501,6 +507,129 @@ async function readStatementTable(image, onProgress = () => {}) {
         return { rows, unread: [] };
     } finally {
         Object.values(workers).forEach(worker => worker.terminate());
+    }
+}
+
+// ------------------------------------------------------------------ 폰 화면 캡처
+
+// '12월 16일 수요일' → { date, confidence }. 날짜 제목이 아니면 null, 제목인데 날짜를 못 읽었으면 date가 ''
+// 연도가 없으면 today를 넘지 않는 가장 최근 연도로 본다. 요일이 달력과 다르면 확신도를 낮춘다.
+function phoneDate(text, today) {
+    const m = /^(?:(20\d{2})년)?(\d{1,2})월(\d{1,2})일(?:\(?([일월화수목금토])(?:요일)?\)?)?$/.exec(squeeze(text));
+    if (!m) return /^.{0,12}요일$/.test(squeeze(text)) ? { date: '', confidence: 0 } : null;
+    const of = year => statementDate(`${year}-${m[2]}-${m[3]}`);
+    const year = Number(today.slice(0, 4));
+    const date = m[1] ? of(m[1]) : of(year) > today ? of(year - 1) : of(year);
+    const wrongDay = m[4] && '일월화수목금토'[new Date(date).getUTCDay()] !== m[4];
+    return { date, confidence: wrongDay ? 0 : 90 };
+}
+
+// '-260,000원', '3427445원', '3.427445' → 숫자. 끝의 '원'을 8로 읽은 '30,0008'도 30000으로 본다.
+function phoneNumber(text) {
+    const t = squeeze(text).replace(/^\D+/, '');
+    const m = /^\d{1,3}(?:[.,]{0,2}\d{3})*(?=\D*$)/.exec(t) || /^\d{1,3}(?:[.,]{1,2}\d{3})+/.exec(t);
+    return m ? Number(m[0].replace(/\D/g, '')) : 0;
+}
+
+// 판독 한 번의 결과에서 거래를 찾는다. 반환: [{ y, date, sign, amount, balance, content, memo }]
+function findPhoneRows(ocrData, width, today) {
+    const { bands, height } = statementBands(ocrData);
+    bands.forEach(band => { band.heading = phoneDate(band.text, today); });
+    const first = bands.findIndex(band => band.heading);
+    if (first < 0) return [];
+    // 시각의 왼쪽 끝이 이름의 왼쪽 끝이다. 그보다 왼쪽은 아이콘이다.
+    const TIME = /^\D{0,2}\d{1,2}[.:;/]{1,2}\d{2}/;
+    const lefts = bands.slice(first).flatMap(band => band.words.filter(w => w.x < width / 2 && TIME.test(w.text)).map(w => w.x0)).sort((a, b) => a - b);
+    if (!lefts.length) return [];
+    const left = lefts[lefts.length >> 1] - height * 0.5;
+    const lines = bands.map(band => ({ ...band, words: band.heading ? band.words : band.words.filter(w => w.x0 >= left) })).filter(band => band.words.length);
+
+    const phrase = words => ({
+        text: joinLetters(words.map((w, i) => (i && w.x0 - words[i - 1].x1 >= height * 0.28 ? ' ' : '') + w.text).join('')),
+        confidence: words.reduce((sum, w) => sum + (w.confidence ?? 90), 0) / (words.length || 1)
+    });
+    // 가장 넓은 틈의 왼쪽이 이름·메모, 오른쪽이 금액·잔액이다.
+    const split = ({ words }) => {
+        const gap = i => words[i].x0 - (i ? words[i - 1].x1 : left);
+        const at = words.reduce((best, _, i) => (gap(i) > gap(best) ? i : best), 0);
+        const right = words.slice(at);
+        const number = right[right.length - 1].x1 > width * 0.75 && right[0].x0 > width * 0.4 ? phoneNumber(phrase(right).text) : 0;
+        return { left: phrase(words.slice(0, at)), right: phrase(right).text, number };
+    };
+    const rows = [];
+    let heading = { date: '', confidence: 0 };
+    lines.forEach((line, i) => {
+        if (line.heading) heading = line.heading;
+        const below = lines[i + 1];
+        if (line.heading || !below || below.heading || below.y - line.y > height * 4) return;
+        const [top, bottom] = [split(line), split(below)];
+        if (!top.number || !bottom.number || !TIME.test(bottom.left.text)) return;
+        const memo = bottom.left.text.replace(TIME, '').replace(/^\s*[|｜ㅣ!Il\]\[]+/, '').trim();
+        rows.push({
+            y: line.y, date: { text: heading.date, confidence: heading.confidence },
+            sign: /^\s*\+/.test(top.right) ? '입금' : /^\s*[-–—−~]/.test(top.right) ? '출금' : '',
+            amount: top.number, balance: bottom.number, content: top.left, memo: { ...bottom.left, text: memo }
+        });
+    });
+    return rows;
+}
+
+// 여러 번 판독한 결과를 같은 높이의 거래끼리 모아 다수결로 정하고 잔액으로 검산한다. 거래가 없으면 null
+function mergePhoneRows(tries, spacing) {
+    const groups = [];
+    tries.flat().sort((a, b) => a.y - b.y).forEach(row => {
+        const group = groups[groups.length - 1];
+        if (group && row.y - group[0].y < spacing) group.push(row);
+        else groups.push([row]);
+    });
+    if (!groups.length) return null;
+    const votes = (list, value) => list.filter(v => v === value).length;
+    const most = list => [...list].sort((a, b) => votes(list, b) - votes(list, a))[0];
+    const doubts = [];
+    const rows = groups.map(group => {
+        const list = key => group.map(row => row[key]);
+        const [date, content, memo] = ['date', 'content', 'memo'].map(key => voteStatementText(list(key)));
+        const amount = most(list('amount'));
+        doubts.push([
+            !date.sure && '날짜', votes(list('amount'), amount) < 2 && '금액', !(content.text && content.sure) && '이름',
+            !(memo.sure && votes(list('memo').map(m => !m.text), !memo.text) > 1) && '메모'
+        ].filter(Boolean));
+        return makeStatementRow({
+            date: date.text, directionText: most(list('sign').filter(Boolean)) || '', amount: { value: amount },
+            balance: { value: most(list('balance')) },
+            content: /^[가-힣]{2,4}$/.test(squeeze(content.text)) ? squeeze(content.text) : content.text, // '김 소 진'
+            memo: memo.text
+        });
+    });
+    repairStatementNumbers(rows, groups.map(group => ({ amount: group.map(r => r.amount), balance: group.map(r => r.balance) })));
+    checkBalances(rows).forEach((row, i) => {
+        if (doubts[i].length) row.note = [row.note, `${doubts[i].join('·')}을(를) 정확히 읽지 못했을 수 있습니다`].filter(Boolean).join('. ');
+    });
+    return { rows, unread: [] };
+}
+
+async function readStatementPhone(image, today, onProgress = () => {}) {
+    const [width, height] = [image.naturalWidth, image.naturalHeight];
+    const worker = await Tesseract.createWorker('kor+eng');
+    try {
+        const tries = [];
+        for (const target of [930, 1860, 1300]) { // 크기를 바꿔 읽으면 틀리는 글자가 달라진다
+            const scale = Math.min(target / width, 16000 / height); // 브라우저가 그릴 수 있는 높이 한계
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(width * scale);
+            canvas.height = Math.round(height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const { data } = await worker.recognize(canvas);
+            const words = data.words.map(w => ({ ...w, bbox: Object.fromEntries(Object.entries(w.bbox).map(([key, v]) => [key, v / scale])) }));
+            tries.push(findPhoneRows({ words }, width, today));
+            if (!tries.flat().length) return null; // 폰 화면이 아니다
+            onProgress(Math.round(tries.length * 100 / 3));
+        }
+        return mergePhoneRows(tries, width * 0.05);
+    } finally {
+        worker.terminate();
     }
 }
 
