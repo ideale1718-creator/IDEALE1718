@@ -127,3 +127,6 @@ dialog::backdrop { background: rgba(15, 23, 42, .75); }
     .info { grid-template-columns: repeat(3, 1fr); }
 }
 .minutes { white-space: pre-wrap; overflow-wrap: anywhere; padding: .5rem 0; line-height: 1.6; }
+.logo { width: 3rem; height: 3rem; flex: none; }
+.title-row .title-text { flex: 1; min-width: 0; }
+.login-logo { width: 4.5rem; height: 4.5rem; margin: 0 auto .5rem; display: block; }
