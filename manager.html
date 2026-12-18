@@ -2975,6 +2975,7 @@
         let uploadedBankImageDataUrl = '';
         let uploadedBankFile = null;
         let bankEvidenceFile = null; // 분석 결과가 나온 원본 사진. 반영할 때 줄여서 근거로 저장한다.
+        let bankEvidenceText = ''; // 글로 붙여넣어 분석한 거래내역. 반영할 때 그림으로 만들어 근거로 저장한다.
         let undoStack = [];
         let backupBannerDismissed = false;
         const UNDO_MAX = 15;
@@ -3116,7 +3117,7 @@
         }
 
         // 나누기로 정한 달마다 입금 기록을 만든다
-        function addFeePayments(memberId, payDate, plan, { method, rawMemo = '', isDeferred = false, receiptImage = '' }) {
+        function addFeePayments(memberId, payDate, plan, { method, rawMemo = '', isDeferred = false, receiptImage = '', receiptImages = receiptImage ? [receiptImage] : [] }) {
             const total = plan.rows.reduce((s, r) => s + r.amount, 0);
             const title = plan.key === 'ANNUAL' ? [rawMemo.trim(), '연회비 할인 완납'].filter(Boolean).join(' · ') : rawMemo;
             const memo = plan.rows.length > 1 ? buildMultiMonthBatchMemoLabel(plan.rows.map(r => r.ym), total, title, isDeferred) : title;
@@ -3131,7 +3132,8 @@
                 isDeferred,
                 method: isDeferred ? '유예처리' : method,
                 memo: buildPaymentMemoWithPrepaidTag(memo, row.ym, payDate, isDeferred),
-                receiptImage
+                receiptImage: receiptImages[0] || '',
+                receiptImages
             }));
         }
 
@@ -8556,6 +8558,7 @@
             if (!requireAdminPermission('통장사진·내역 자동입금')) return;
             parsedBankMatches = [];
             bankEvidenceFile = null;
+            bankEvidenceText = '';
             closeBankAnalysisPopup();
             document.getElementById('bankPhotoStatusBanner').classList.add('hidden');
             switchBankMatchMode('IMAGE');
@@ -8626,12 +8629,14 @@
             document.getElementById('bankOcrRawTextBox').value = '';
             parsedBankMatches = [];
             bankEvidenceFile = null;
+            bankEvidenceText = '';
         }
 
         function clearBankRawText() {
             const input = document.getElementById('bankRawTextInput');
             input.value = '';
             parsedBankMatches = [];
+            bankEvidenceText = '';
             input.focus();
         }
 
@@ -8789,6 +8794,7 @@
         function parseBankRawText() {
             bankEvidenceFile = null;
             const txt = document.getElementById('bankRawTextInput').value || '';
+            bankEvidenceText = txt.trim();
             if (!txt.trim()) {
                 showToast('분석할 거래내역 텍스트를 입력해 주세요.', 'error');
                 return;
@@ -9469,6 +9475,40 @@
             showBankAnalysisPopup(parts.join(' · '));
         }
 
+        // 글을 근거용 그림 파일로 만든다. 사진을 줄여도 읽히도록 한 장에 60줄씩, 최대 10장
+        async function bankTextToImages(text) {
+            const WIDTH = 1100, LINE = 24, MARGIN = 24, PER_PAGE = 60, FONT = '16px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+            const pen = document.createElement('canvas').getContext('2d');
+            pen.font = FONT;
+            const lines = [`붙여넣은 거래내역 · ${CURRENT_YYYY_MM_DD} 저장`, ''];
+            text.replace(/\t/g, '    ').split(/\r?\n/).forEach(line => {
+                let rest = line;
+                do { // 긴 줄은 폭에 맞춰 나눈다
+                    let cut = rest.length;
+                    while (cut > 1 && pen.measureText(rest.slice(0, cut)).width > WIDTH - MARGIN * 2) cut--;
+                    lines.push(rest.slice(0, cut));
+                    rest = rest.slice(cut);
+                } while (rest);
+            });
+            const pages = [];
+            for (let i = 0; i < lines.length && pages.length < MAX_PHOTOS; i += PER_PAGE) pages.push(lines.slice(i, i + PER_PAGE));
+            if (lines.length > PER_PAGE * MAX_PHOTOS) showToast(`근거 그림에는 앞의 ${PER_PAGE * MAX_PHOTOS}줄만 담았습니다.`, 'info');
+            return Promise.all(pages.map(async (page, n) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = WIDTH;
+                canvas.height = MARGIN * 2 + page.length * LINE;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#111';
+                ctx.font = FONT;
+                ctx.textBaseline = 'top';
+                page.forEach((line, i) => ctx.fillText(line, MARGIN, MARGIN + i * LINE));
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                return new File([blob], `거래내역_${n + 1}.png`, { type: 'image/png' });
+            }));
+        }
+
         async function commitBankMatchedPayments() {
             const selected = parsedBankMatches.filter(m => m.checked);
             if (selected.length === 0) {
@@ -9483,8 +9523,11 @@
             const duplicates = selected.filter(isBankItemRegistered).length;
             if (duplicates && !window.confirm(`이미 등록된 내역과 날짜·금액이 같은 항목이 ${duplicates}건 있습니다. 중복 등록될 수 있습니다. 계속할까요?`)) return;
             // kind=bank 표시가 있는 사진은 장부에 붙어도 회원에게 보이지 않는다
-            const evidence = bankEvidenceFile ? (await readPhoto(bankEvidenceFile)).replace(';base64,', ';kind=bank;base64,') : '';
-            if (bankEvidenceFile && !evidence) return; // 근거 사진 없이 납부만 남지 않게 한다
+            // 붙여넣은 글은 그림으로 만들어 사진과 같은 근거로 남긴다
+            const sources = bankEvidenceFile ? [bankEvidenceFile] : bankEvidenceText ? await bankTextToImages(bankEvidenceText) : [];
+            const evidence = [];
+            for (const file of sources) evidence.push((await readPhoto(file)).replace(';base64,', ';kind=bank;base64,'));
+            if (evidence.some(photo => !photo.startsWith('data:'))) return; // 근거 없이 납부만 남지 않게 한다
             pushUndoSnapshot('통장내역 자동반영');
 
             let createdCount = 0;
@@ -9498,7 +9541,8 @@
                         category: item.entry === 'EXPENSE' ? item.expenseCategory : item.incomeCategory,
                         amount: item.amount,
                         description: item.description,
-                        receiptImage: evidence
+                        receiptImage: evidence[0] || '',
+                        receiptImages: evidence
                     });
                     return;
                 }
@@ -9506,7 +9550,7 @@
                 addFeePayments(item.memberId, item.payDate, plan, {
                     method: '계좌이체',
                     rawMemo: item.description || '통장내역 자동반영', // 거래내역 표는 내용과 메모가 들어 있다
-                    receiptImage: evidence
+                    receiptImages: evidence
                 });
                 createdCount += plan.rows.length;
             });
